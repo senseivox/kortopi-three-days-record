@@ -1,36 +1,48 @@
-#!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
-"""Write the final run-by-nobody text to /output/entry.txt.
+"""Entri bounty Three Days, One Record.
 
-The entry text lives in entry.txt beside this file, copied word for
-word from the mechanism's final day-3 return. It is validated as
-UTF-8, 1 to 1000 characters, and not only whitespace before writing.
-OUTPUT_DIR redirects the output folder for local testing; in the
-make.fun sandbox it is unset, so the output is /output/entry.txt.
+Program kecil ini menyalin entry.txt yang berada di sampingnya ke
+folder output, sesudah memastikan isinya teks UTF-8 yang sah dan
+panjangnya berada dalam batas yang diminta bounty.
 """
-import os
 
-MAX_CHARS = 1000
+import os
+import sys
+from pathlib import Path
+
+
+def fail(message):
+    print(f"Three Days, One Record: {message}", file=sys.stderr)
+    return 1
 
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "entry.txt"), "rb") as f:
-        raw = f.read()
-    text = raw.decode("utf-8")
-    if not 1 <= len(text) <= MAX_CHARS:
-        raise SystemExit(f"entry must be 1-{MAX_CHARS} characters, got {len(text)}")
+    here = Path(__file__).resolve().parent
+    source = here / "entry.txt"
+    if not source.is_file():
+        return fail("entry.txt tidak ditemukan di samping main.py")
+
+    raw = source.read_bytes()
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        return fail(f"entry.txt bukan UTF-8 yang sah ({exc})")
+
+    if not 1 <= len(text) <= 1000:
+        return fail(f"panjang entry {len(text)} karakter, harus 1-1000")
     if not text.strip():
-        raise SystemExit("entry is only whitespace")
-    out_dir = os.environ.get("OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    tmp = os.path.join(out_dir, "entry.txt.tmp")
-    with open(tmp, "wb") as f:
-        f.write(raw)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, os.path.join(out_dir, "entry.txt"))
+        return fail("entry tidak boleh hanya berisi whitespace")
+
+    output_dir = Path(os.environ.get("OUTPUT_DIR", "/output"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / "entry.txt"
+    # Tulis ke berkas sementara dulu, lalu ganti sekaligus supaya
+    # output tidak pernah terlihat setengah jadi.
+    staging = output_dir / ".entry.txt.tmp"
+    staging.write_text(text, encoding="utf-8", newline="")
+    os.chmod(staging, 0o644)
+    staging.replace(target)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
